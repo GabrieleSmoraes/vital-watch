@@ -48,6 +48,13 @@ public class Medicao {
         this.emExercicio = emExercicio;
     }
 
+    public void atualizar(Idoso idoso, Integer batimentos, LocalDateTime dataHoraMedicao, Boolean emExercicio) {
+        this.idoso = idoso;
+        this.batimentos = batimentos;
+        this.dataHoraMedicao = dataHoraMedicao;
+        this.emExercicio = emExercicio;
+    }
+
     public Long getId() {
         return id;
     }
