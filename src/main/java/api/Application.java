@@ -5,6 +5,8 @@ package api;
 import org.springframework.boot.SpringApplication;
 // Importa a anotação que liga a configuração automática e o component scan.
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.data.web.config.EnableSpringDataWebSupport;
+import org.springframework.data.web.config.EnableSpringDataWebSupport.PageSerializationMode;
 
 // ============================================================================
 // Ponto de partida do projeto. O que acontece em "./mvnw spring-boot:run":
@@ -26,6 +28,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 // Marca esta classe como ponto inicial da aplicação Spring Boot.
 @SpringBootApplication
+// As listagens paginadas saem como {"content": [...], "page": {...}}.
+@EnableSpringDataWebSupport(pageSerializationMode = PageSerializationMode.VIA_DTO)
 public class Application {
 
     // Método chamado pela JVM quando o programa começa.

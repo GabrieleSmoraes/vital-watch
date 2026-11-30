@@ -10,6 +10,7 @@ import java.util.Comparator;
 // Importa a lista de erros por campo.
 import java.util.List;
 
+import org.springframework.data.mapping.PropertyReferenceException;
 // Importa o enum com os status HTTP conhecidos pelo Spring.
 import org.springframework.http.HttpStatus;
 // Importa o tipo usado para montar uma resposta HTTP completa.
@@ -22,6 +23,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 // Importa a anotação que aplica o tratador a todos os controllers.
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 // Importa a requisição HTTP, de onde sai o "caminho" do erro.
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,6 +91,21 @@ public class ApiExceptionHandler {
         return responder(HttpStatus.BAD_REQUEST,
                 "Corpo da requisição inválido: confira o JSON e o formato das datas "
                         + "(yyyy-MM-dd, ou yyyy-MM-ddTHH:mm:ss com hora)", request, List.of());
+    }
+
+    // 400 de parâmetro na URL com tipo errado: ?idosoId=abc, ?encerrado=talvez...
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErroDTO> tratarParametroInvalido(MethodArgumentTypeMismatchException e,
+                                                           HttpServletRequest request) {
+        String dica = e.getRequiredType() == LocalDateTime.class ? " (use yyyy-MM-ddTHH:mm:ss)" : "";
+        return responder(HttpStatus.BAD_REQUEST,
+                "Parâmetro inválido: " + e.getName() + " = " + e.getValue() + dica, request, List.of());
+    }
+
+    // 400 de ordenação por um campo que não existe: ?sort=altura
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ErroDTO> tratarOrdenacaoInvalida(PropertyReferenceException e, HttpServletRequest request) {
+        return responder(HttpStatus.BAD_REQUEST, "Não dá para ordenar por " + e.getPropertyName(), request, List.of());
     }
 
     // Monta o ErroDTO e a resposta HTTP -- um lugar só, igual a um mapper.
