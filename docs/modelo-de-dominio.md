@@ -43,7 +43,7 @@ O aviso de que uma medição saiu dos limites do idoso. Quem cria é a API, nunc
 
 | De | Para | Tipo | No banco | No código |
 |---|---|---|---|---|
-| Medicao | Idoso | muitos para um | `medicoes.idoso_id` referencia `idosos(id)` | `@ManyToOne` em `Medicao` |
+| Medicao | Idoso | muitos para um | `medicoes.idoso_id` referencia `idosos(id)` | `@ManyToOne` em `Medicao` e o outro lado, `@OneToMany(mappedBy = "idoso")`, em `Idoso` (usado na R6) |
 | Alerta | Medicao | um para um | `alertas.medicao_id` referencia `medicoes(id)`, com `UNIQUE` | `@OneToOne` em `Alerta` |
 
 ## Diagrama ER
@@ -78,6 +78,10 @@ erDiagram
 ```
 
 Como ler: `||--o{` é "um para muitos": um idoso tem zero ou várias medições, e cada medição é de exatamente um idoso. `||--o|` é "um para zero ou um": uma medição gera no máximo um alerta (só quando sai dos limites), e cada alerta vem de exatamente uma medição.
+
+## Clima (carta C1)
+
+O clima não é entidade e não tem tabela: vem do Open-Meteo a cada consulta e não é gravado. O `ClimaIdosoDTO` junta esse dado de fora com o idoso, a última medição e a contagem de alertas abertos, que vêm do banco.
 
 ## Migrations
 

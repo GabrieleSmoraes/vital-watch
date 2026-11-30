@@ -1,19 +1,21 @@
 # Vital Watch
 
-O Vital Watch é uma API que recebe os batimentos enviados pelo relógio de idosos com problemas cardíacos que moram sozinhos e registra um alerta para a família quando uma medição sai do normal.
+O Vital Watch é uma API que recebe os batimentos enviados pelo relógio de idosos com problemas cardíacos que moram sozinhos e registra um alerta para a família quando uma medição sai do normal. No Projeto Final, ela passou a consultar o clima de onde o idoso está (Open-Meteo) para avisar a família quando calor ou frio forte aumentam o risco.
 
-Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **Etapa 1: arquitetura do backend.**
+Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **N3: continuação da Etapa 1 com a carta-desafio C1 (Elo Externo).**
 
 ## Índice
 
 - [Integrantes](#integrantes)
 - [O problema](#o-problema)
 - [Tecnologias](#tecnologias)
+- [Limitações](#limitações)
 - [Arquitetura](#arquitetura)
 - [Entidades](#entidades)
 - [Rotas](#rotas)
+- [Erros](#erros)
 - [Como executar](#como-executar)
-- [Situação do projeto](#situação-do-projeto)
+- [Carta-desafio: C1 Elo Externo](#carta-desafio-c1-elo-externo)
 - [Documentação](#documentação)
 
 ## Integrantes
@@ -30,27 +32,29 @@ Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **Etapa 1
 
 Muitos idosos com problemas cardíacos, ou com outras condições que alteram os batimentos, moram sozinhos. Se um deles passa mal em casa, pode não conseguir pedir ajuda, e a família, que cuida à distância, só fica sabendo depois. Com o Vital Watch, o relógio envia os batimentos para a API, que registra um alerta quando a medição sai dos limites daquele idoso. A família consulta os alertas e registra o que foi feito. O sistema ajuda a acompanhar, mas não dá diagnóstico.
 
+**Aplicação prática: Integração com Sistemas Físicos (IoT).** O relógio do idoso é o sensor: cada leitura de batimento chega pela rota `POST /medicoes`, e a API decide na hora se ela vira alerta. As leituras são simuladas pelo Swagger ou pelo Postman.
+
 **Quem usa o sistema:**
 
 | Quem | O que faz no sistema |
 |---|---|
-| Familiar ou cuidador | Cadastra o idoso e os limites dele, consulta os alertas e encerra cada um informando o que foi feito |
+| Familiar ou cuidador | Cadastra o idoso e os limites dele, consulta o histórico de medições e os alertas, encerra cada alerta informando o que foi feito e consulta o risco do dia com o clima |
 | Relógio do idoso (simulado) | Envia as medições de batimento |
 
-**Regras de negócio.** O grupo criou estas quatro regras olhando para o problema: cada idoso tem um coração diferente, exercício acelera o batimento sem ser perigo, o relógio pode mandar a mesma medição duas vezes e a família precisa registrar o que fez com cada alerta.
+**Regras de negócio.**
 
 | # | Regra | Onde está no código | Rota que usa |
 |---|---|---|---|
-| R1 | Cada idoso tem um limite mínimo e um máximo de batimentos (padrão: 60 a 100 por minuto). Uma medição fora desses limites gera um alerta. O cadastro é recusado se o mínimo não for menor que o máximo. | `IdosoService.criar` (limites padrão e mínimo menor que o máximo) e `MedicaoService.criar` (gera o alerta) | `POST /idosos` e `POST /medicoes` |
-| R2 | Se a medição vier marcada como exercício, batimento alto só gera alerta acima de 220 menos a idade do idoso. O limite mínimo continua igual. | `MedicaoService.criar`, que calcula a idade no dia da medição | `POST /medicoes` |
-| R3 | Uma medição repetida (mesmo idoso, mesma data e hora) é recusada com erro 400. | `MedicaoService.criar`, com a consulta `MedicaoRepository.existsByIdosoIdAndDataHoraMedicao` | `POST /medicoes` |
-| R4 | Um alerta já encerrado não pode ser encerrado de novo (erro 400). Para encerrar, é preciso informar o que foi feito. | `AlertaService.encerrar` (alerta já encerrado) e `AlertaRequestDTO` (o que foi feito é obrigatório) | `PUT /alertas/{id}/encerrar` |
+| R1 | Cada idoso tem um limite mínimo e um máximo de batimentos (padrão: 60 a 100 por minuto). Uma medição fora desses limites gera um alerta. O cadastro é recusado se o mínimo não for menor que o máximo. | `IdosoService` (limites) e `MedicaoService` (gera o alerta) | `POST`/`PUT /idosos`, `POST`/`PUT /medicoes` |
+| R2 | Se a medição vier marcada como exercício, batimento alto só gera alerta acima de 220 menos a idade do idoso. O limite mínimo continua igual. | `MedicaoService`, que calcula a idade no dia da medição | `POST`/`PUT /medicoes` |
+| R3 | Uma medição repetida (mesmo idoso, mesma data e hora) é recusada com erro 400. | `MedicaoService`, com as consultas do `MedicaoRepository` | `POST`/`PUT /medicoes` |
+| R4 | Um alerta já encerrado não pode ser encerrado de novo (erro 400). Para encerrar, é preciso informar o que foi feito. | `AlertaService.encerrar` e `AlertaRequestDTO` | `PUT /alertas/{id}/encerrar` |
+| R5 | Risco do dia: calor forte (sensação térmica de 32 °C ou mais) ou frio forte (12 °C ou menos) conta como um fator de risco; ter alerta em aberto conta como outro. Nenhum fator = `BAIXO`, um = `MEDIO`, os dois = `ALTO`. | `ClimaService.avaliar` | `GET /idosos/{id}/clima` |
+| R6 | O histórico de saúde não se perde: idoso com medições não pode ser excluído, medição que gerou alerta não pode ser alterada nem excluída, e alerta só pode ser excluído depois de encerrado. | `IdosoService.excluir`, `MedicaoService.atualizar`/`excluir` e `AlertaService.excluir` | `DELETE /idosos/{id}`, `PUT`/`DELETE /medicoes/{id}`, `DELETE /alertas/{id}` |
 
-Quando R1, R3 ou R4 barram um pedido, a API devolve `400` com a regra explicada na mensagem. A R2 não barra nada: ela muda o limite usado para decidir se a medição gera alerta.
+Quando R1, R3, R4 ou R6 barram um pedido, a API devolve `400` com a regra explicada na mensagem. A R2 não barra nada: ela muda o limite usado para decidir se a medição gera alerta. A R5 também não barra: ela calcula o risco.
 
-Os valores são de referência, e o projeto usa dados fictícios. Fontes: [MedlinePlus](https://medlineplus.gov/ency/article/003399.htm) (60 a 100 em repouso) e [Manual MSD](https://www.msdmanuals.com/home/multimedia/table/estimating-target-heart-rate) (220 menos a idade).
-
-**Fora do escopo:** envio de SMS ou notificação no celular (a família consulta os alertas na API), integração com um relógio de verdade (as medições são enviadas pelo Swagger ou pelo Postman), login e diagnóstico médico.
+Os valores são de referência, e o projeto usa dados fictícios. Fontes: [MedlinePlus](https://medlineplus.gov/ency/article/003399.htm) (60 a 100 em repouso), [Manual MSD](https://www.msdmanuals.com/home/multimedia/table/estimating-target-heart-rate) (220 menos a idade). Os limites de 32 °C e 12 °C da R5 são escolha do grupo.
 
 ## Tecnologias
 
@@ -58,53 +62,88 @@ Os valores são de referência, e o projeto usa dados fictícios. Fontes: [Medli
 |---|---|
 | Linguagem | Java 25 |
 | Framework | Spring Boot 3.5 (Web, Validation, Data JPA) |
-| Banco de dados | PostgreSQL 16, em Docker |
+| Banco de dados | PostgreSQL 16, em Docker (`docker-compose.yml`) |
 | Migrations | Flyway |
 | Documentação da API | springdoc-openapi (Swagger UI) |
+| Cliente HTTP (carta C1) | `RestClient` do Spring, que já vem no `spring-boot-starter-web` |
+| API externa (carta C1) | [Open-Meteo](https://open-meteo.com/): gratuita, sem cadastro e sem chave |
+
+## Limitações
+
+- O relógio é simulado: as medições são enviadas pelo Swagger ou pelo Postman.
+- A família consulta os alertas e o risco na API; não há envio de SMS nem notificação no celular.
+- O lugar do idoso para o clima vem por latitude e longitude na URL (padrão: Criciúma). O cadastro do idoso não guarda endereço.
+- O risco da R5 é uma orientação para a família, não um diagnóstico médico.
+- Não há login (não faz parte da carta sorteada).
+- Não há testes automatizados nem front-end.
 
 ## Arquitetura
 
 A API é organizada em camadas. Uma requisição entra pelo Controller, passa pelo Service, que aplica as regras de negócio, e chega ao banco pelo Repository; a resposta faz o caminho de volta. O Mapper converte DTO em entidade e entidade em DTO.
 
-**Mapa da estrutura.** Uma linha por entidade, todas as do modelo. Em cada célula, a classe e a situação: **pronta**, **implementada** (já tem lógica), **em parte** (só uma parte das rotas) ou **montada** (criada, ligada às outras, ainda sem lógica).
+Na carta C1 entra um caminho novo: o `ClimaService` usa o `OpenMeteoClient` (pacote `client`) para buscar o clima em outro sistema, e junta com o que vem dos Repositories.
+
+```
+ClimaController ──> ClimaService ──> OpenMeteoClient ──HTTP──> api.open-meteo.com
+                         │
+                         └──> IdosoRepository, MedicaoRepository, AlertaRepository (nosso banco)
+```
 
 | Entidade | Migration | Model | Repository | DTOs | Mapper | Service | Controller |
 |---|---|---|---|---|---|---|---|
-| Idoso | `V1__criar_idosos.sql`, pronta | `Idoso`, pronta | `IdosoRepository`, pronto | `IdosoRequestDTO`, `IdosoResponseDTO`, prontos | `IdosoMapper`, implementado | `IdosoService`, implementado (R1) | `IdosoController`, implementado |
-| Medicao | `V2__criar_medicoes.sql`, pronta | `Medicao`, pronta | `MedicaoRepository`, pronto | `MedicaoRequestDTO`, `MedicaoResponseDTO`, prontos | `MedicaoMapper`, implementado | `MedicaoService`, em parte: só o registro (R1, R2 e R3) | `MedicaoController`, em parte: só o `POST` |
-| Alerta | `V3__criar_alertas.sql`, pronta | `Alerta`, pronta | `AlertaRepository`, pronto | `AlertaRequestDTO`, `AlertaResponseDTO`, prontos | `AlertaMapper`, implementado | `AlertaService`, implementado (R4) | `AlertaController`, implementado |
+| Idoso | `V1__criar_idosos.sql` | `Idoso` | `IdosoRepository` | `IdosoRequestDTO`, `IdosoResponseDTO` | `IdosoMapper` | `IdosoService` (R1, R6) | `IdosoController` |
+| Medicao | `V2__criar_medicoes.sql` | `Medicao` | `MedicaoRepository` | `MedicaoRequestDTO`, `MedicaoResponseDTO` | `MedicaoMapper` | `MedicaoService` (R1, R2, R3, R6) | `MedicaoController` |
+| Alerta | `V3__criar_alertas.sql` | `Alerta` | `AlertaRepository` | `AlertaRequestDTO`, `AlertaResponseDTO` | `AlertaMapper` | `AlertaService` (R4, R6) | `AlertaController` |
+| Clima (carta C1, sem tabela) | Nenhuma | Nenhum | Nenhum: usa o `OpenMeteoClient` | `ClimaDTO`, `ClimaIdosoDTO` | `ClimaMapper` | `ClimaService` (R5) | `ClimaController` |
 
-Também fazem parte do projeto, vindas do template: `ApiExceptionHandler`, `ErroDTO`, `CampoErroDTO`, `RecursoNaoEncontradoException`, `RegraDeNegocioException` e `OpenApiConfig`. O idoso e o alerta têm a sua exceção de "não encontrado": `IdosoNaoEncontradoException` e `AlertaNaoEncontradoException`.
+Também fazem parte do projeto: `ApiExceptionHandler`, `ErroDTO`, `CampoErroDTO`, `RecursoNaoEncontradoException`, `RegraDeNegocioException`, `OpenApiConfig` e uma exceção de "não encontrado" por entidade (`IdosoNaoEncontradoException`, `MedicaoNaoEncontradaException` e `AlertaNaoEncontradoException`).
 
-Quem cria os alertas é o `MedicaoService`, no momento em que a medição chega: o cliente nunca cria um alerta direto. Por isso o `AlertaRequestDTO` não serve para criar alerta, e sim para encerrar: ele traz só o que a família fez.
-
-Da medição, só o registro foi feito, porque é o que as regras precisam. As consultas de medições ficam para a próxima etapa.
+Quem cria os alertas é o `MedicaoService`, chamando `AlertaService.criar` no momento em que a medição chega: o cliente nunca cria um alerta direto. Por isso não existe `POST /alertas`, e o `AlertaRequestDTO` serve para encerrar, trazendo só o que a família fez.
 
 ## Entidades
 
 | Entidade | O que representa | Como se relaciona |
 |---|---|---|
-| Idoso | Uma pessoa acompanhada pelo sistema, com os seus limites de batimento | Tem várias medições |
-| Medicao | Um batimento enviado pelo relógio, com a data e a hora e se a pessoa estava em exercício | Pertence a um idoso; pode gerar um alerta |
-| Alerta | O aviso de que uma medição saiu dos limites, que a família encerra dizendo o que fez | Vem de exatamente uma medição |
+| Idoso | Uma pessoa acompanhada pelo sistema, com os seus limites de batimento | Tem várias medições (`@OneToMany`) |
+| Medicao | Um batimento enviado pelo relógio, com a data e a hora e se a pessoa estava em exercício | Pertence a um idoso (`@ManyToOne`); pode gerar um alerta |
+| Alerta | O aviso de que uma medição saiu dos limites, que a família encerra dizendo o que fez | Vem de exatamente uma medição (`@OneToOne`) |
 
 Atributos, tipos e o diagrama das tabelas estão em [docs/modelo-de-dominio.md](docs/modelo-de-dominio.md).
 
 ## Rotas
 
-### As que já funcionam
-
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
 | `POST` | `/idosos` | Cadastra um idoso com os limites de batimento | R1 | `201` | `400` |
-| `GET` | `/idosos` | Lista os idosos | Nenhuma | `200` | Nenhum |
-| `GET` | `/idosos/{id}` | Busca um idoso pelo id | Nenhuma | `200` | `404` |
+| `GET` | `/idosos` | Lista os idosos, paginado, com filtro `nome` | Nenhuma | `200` | `400` |
+| `GET` | `/idosos/{id}` | Busca um idoso | Nenhuma | `200` | `404` |
+| `PUT` | `/idosos/{id}` | Altera um idoso | R1 | `200` | `400`, `404` |
+| `DELETE` | `/idosos/{id}` | Exclui um idoso sem medições | R6 | `204` | `400`, `404` |
+| `GET` | `/idosos/{id}/clima` | **Carta C1.** Clima de agora + dados do idoso + risco | R5 | `200` | `400`, `404` |
 | `POST` | `/medicoes` | Registra uma medição e gera o alerta se ela sair dos limites | R1, R2 e R3 | `201` | `400`, `404` |
-| `GET` | `/alertas` | Lista os alertas | Nenhuma | `200` | Nenhum |
-| `GET` | `/alertas/{id}` | Busca um alerta pelo id | Nenhuma | `200` | `404` |
+| `GET` | `/medicoes` | Histórico paginado, com filtros `idosoId`, `de` e `ate` | Nenhuma | `200` | `400` |
+| `GET` | `/medicoes/{id}` | Busca uma medição | Nenhuma | `200` | `404` |
+| `PUT` | `/medicoes/{id}` | Corrige uma medição que não gerou alerta | R1, R2, R3 e R6 | `200` | `400`, `404` |
+| `DELETE` | `/medicoes/{id}` | Exclui uma medição que não gerou alerta | R6 | `204` | `400`, `404` |
+| `GET` | `/alertas` | Lista os alertas, paginado, com filtros `idosoId`, `tipo` e `encerrado` | Nenhuma | `200` | `400` |
+| `GET` | `/alertas/{id}` | Busca um alerta | Nenhuma | `200` | `404` |
 | `PUT` | `/alertas/{id}/encerrar` | Encerra o alerta com o que foi feito | R4 | `200` | `400`, `404` |
+| `DELETE` | `/alertas/{id}` | Exclui um alerta encerrado | R6 | `204` | `400`, `404` |
 
-Exemplo de requisição: a Maria (60 a 100) mandou 130 batimentos em repouso.
+**Paginação e ordenação.** Todo `GET` de listagem aceita `page` (começa em 0), `size` (padrão 10) e `sort` (ex.: `sort=batimentos,desc`). A resposta vem assim:
+
+```json
+{
+  "content": [ { "id": 1, "nome": "Maria Silva", "dataNascimento": "1950-03-15", "limiteMinimo": 60, "limiteMaximo": 100 } ],
+  "page": { "size": 10, "number": 0, "totalElements": 1, "totalPages": 1 }
+}
+```
+
+Exemplos de filtro: `GET /idosos?nome=maria`, `GET /medicoes?idosoId=1&de=2026-11-01T00:00:00&ate=2026-11-30T23:59:59`, `GET /alertas?encerrado=false&tipo=ALTO`.
+
+### Exemplo: registrar uma medição
+
+A Maria (60 a 100) mandou 130 batimentos em repouso.
 
 ```http
 POST /medicoes
@@ -113,7 +152,7 @@ Content-Type: application/json
 {
   "idosoId": 1,
   "batimentos": 130,
-  "dataHoraMedicao": "2026-11-09T07:10:00",
+  "dataHoraMedicao": "2026-11-30T07:10:00",
   "emExercicio": false
 }
 ```
@@ -122,18 +161,45 @@ Resposta, `201 Created`. Entra o id do idoso e ele volta completo; `gerouAlerta`
 
 ```json
 {
-  "id": 2,
+  "id": 1,
   "idoso": { "id": 1, "nome": "Maria Silva", "dataNascimento": "1950-03-15", "limiteMinimo": 60, "limiteMaximo": 100 },
   "batimentos": 130,
-  "dataHoraMedicao": "2026-11-09T07:10:00",
+  "dataHoraMedicao": "2026-11-30T07:10:00",
   "emExercicio": false,
   "gerouAlerta": true
 }
 ```
 
-### Erros
+### Exemplo: clima e risco (carta C1)
 
-Todo erro sai no mesmo formato. Este é o `400` da regra R4, quando a família tenta encerrar um alerta que já foi encerrado:
+A Maria tem um alerta aberto e está em Teresina, num dia quente:
+
+```http
+GET /idosos/1/clima?latitude=-5.09&longitude=-42.80
+```
+
+Resposta, `200 OK`. O `clima` veio do Open-Meteo; o resto veio do nosso banco. Calor forte + alerta aberto = risco `ALTO` (R5):
+
+```json
+{
+  "idoso": { "id": 1, "nome": "Maria Silva", "dataNascimento": "1950-03-15", "limiteMinimo": 60, "limiteMaximo": 100 },
+  "ultimaMedicao": { "id": 2, "idoso": { "id": 1, "nome": "Maria Silva", "dataNascimento": "1950-03-15", "limiteMinimo": 60, "limiteMaximo": 100 }, "batimentos": 80, "dataHoraMedicao": "2026-11-30T08:00:00", "emExercicio": false, "gerouAlerta": false },
+  "alertasAbertos": 1,
+  "clima": { "temperatura": 38.8, "sensacaoTermica": 40.3, "umidade": 24, "descricao": "Céu limpo", "dataHora": "2026-11-30T14:15:00" },
+  "risco": "ALTO",
+  "recomendacoes": [
+    "Calor forte (sensação de 40.3 °C): lembrar de beber água e evitar exercício nas horas mais quentes",
+    "Há 1 alerta(s) em aberto: entrar em contato com o idoso"
+  ],
+  "aviso": null
+}
+```
+
+O contrato completo, com todos os DTOs, está em [docs/contrato-da-api.md](docs/contrato-da-api.md).
+
+## Erros
+
+Todo erro sai no mesmo formato (`ErroDTO`). Este é o `400` da regra R4, quando a família tenta encerrar um alerta que já foi encerrado:
 
 ```json
 {
@@ -141,26 +207,25 @@ Todo erro sai no mesmo formato. Este é o `400` da regra R4, quando a família t
   "erro": "Bad Request",
   "mensagem": "R4: o alerta 1 já foi encerrado",
   "caminho": "/alertas/1/encerrar",
-  "timestamp": "2026-11-09T09:16:14",
+  "timestamp": "2026-11-30T09:16:14",
   "campos": []
 }
 ```
 
-Um campo inválido também devolve `400`, com a lista `campos` dizendo qual campo corrigir. Um idoso ou alerta que não existe devolve `404`.
+| Status | Quando acontece | Exemplo de `mensagem` |
+|---|---|---|
+| `400` | Campo inválido no corpo (a lista `campos` diz qual corrigir) | `Dados inválidos: confira a lista de campos` |
+| `400` | JSON ilegível ou data no formato errado | `Corpo da requisição inválido: confira o JSON e o formato das datas (...)` |
+| `400` | Regra de negócio violada | `R6: a medição 1 gerou alerta e não pode ser excluída` |
+| `400` | Parâmetro da URL com tipo errado ou ordenação por campo que não existe | `Parâmetro inválido: encerrado = talvez`, `Não dá para ordenar por altura` |
+| `400` | Latitude ou longitude fora do planeta na rota de clima | `Latitude precisa estar entre -90 e 90` |
+| `404` | Id de idoso, medição ou alerta que não existe | `Idoso não encontrado: 99` |
 
-### As planejadas
-
-Estão no contrato, mas ainda não respondem.
-
-| Recurso | O que vai fazer |
-|---|---|
-| `GET /medicoes` e `GET /medicoes/{id}` | Listar e buscar as medições, para a família ver o histórico |
-
-O contrato completo, com todas as rotas e os DTOs, está em [docs/contrato-da-api.md](docs/contrato-da-api.md).
+Se o Open-Meteo falhar, a rota de clima **não** devolve erro: veja [a carta C1](#carta-desafio-c1-elo-externo).
 
 ## Como executar
 
-Pré-requisitos: JDK 25, Docker Desktop aberto e Git.
+Pré-requisitos: JDK 25, Docker Desktop aberto e Git. O endereço e a senha do banco (só de desenvolvimento) já estão no `application.properties` e no `docker-compose.yml`: não precisa configurar nada.
 
 ```bash
 git clone https://github.com/GabrieleSmoraes/vital-watch.git
@@ -177,28 +242,44 @@ Com a API no ar:
 | <http://localhost:8080/swagger-ui.html> | Swagger UI: as rotas, com **Try it out** para enviar requisições |
 | <http://localhost:8080/v3/api-docs> | O contrato OpenAPI em JSON |
 
-Para testar as rotas, use o Swagger UI ou o **Postman**. No Postman, importe todas as rotas de uma vez: **Import** → **Link** → `http://localhost:8080/v3/api-docs`.
+No Postman, importe todas as rotas de uma vez: **Import** → **Link** → `http://localhost:8080/v3/api-docs`.
 
-Para ver as regras funcionando:
+Roteiro para ver as regras funcionando:
 
 1. Cadastre a Maria com `POST /idosos`: `{"nome": "Maria Silva", "dataNascimento": "1950-03-15"}`. Sem limites, ela fica com 60 e 100 (R1).
 2. Mande `POST /medicoes` com 130 batimentos e `emExercicio: false`: volta `gerouAlerta: true` (R1).
-3. Mande 130 com `emExercicio: true` em outro horário: volta `gerouAlerta: false`, porque em exercício o limite da Maria, com 76 anos, é 220 − 76 = 144 (R2). Com 150, gera alerta.
+3. Mande 130 com `emExercicio: true` em outro horário: volta `gerouAlerta: false`, porque em exercício o limite da Maria, com 76 anos, é 220 − 76 = 144 (R2).
 4. Repita a medição do passo 2, com a mesma data e hora: `400` da R3.
-5. Veja os alertas em `GET /alertas` e encerre um com `PUT /alertas/{id}/encerrar`, mandando `{"providencia": "Liguei para ela, estava bem"}`. Encerre o mesmo de novo: `400` da R4.
-6. Para ver a R1 barrando: cadastre um idoso com `limiteMinimo` 100 e `limiteMaximo` 60.
+5. Chame `GET /idosos/1/clima`: vem o clima de Criciúma, o alerta aberto e o risco (R5). Troque para `?latitude=-5.09&longitude=-42.80` (Teresina) para ver o calor pesar.
+6. Tente `DELETE /medicoes/1` ou `DELETE /alertas/1`: `400` da R6.
+7. Encerre o alerta com `PUT /alertas/1/encerrar`, mandando `{"providencia": "Liguei para ela, estava bem"}`. Encerre de novo: `400` da R4. Agora o `DELETE /alertas/1` funciona.
+8. Veja o histórico em `GET /medicoes?idosoId=1` e os alertas abertos em `GET /alertas?encerrado=false`.
 
 Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para apagar o banco e rodar as migrations do zero: `docker compose down -v` e suba de novo.
 
-## Situação do projeto
+## Carta-desafio: C1 Elo Externo
 
-| Parte | Situação |
+**Carta sorteada:** C1 Elo Externo (Aula 12, Integração de Serviços): consumir uma API pública real.
+
+**O que foi feito.** A rota `GET /idosos/{id}/clima` consulta o tempo de agora no [Open-Meteo](https://open-meteo.com/) e junta com os dados do idoso que estão no nosso banco: a última medição e quantos alertas estão abertos. Com as duas coisas, a regra R5 calcula o risco do dia e monta as recomendações para a família. Faz sentido no tema: calor e frio fortes pesam no coração de quem já tem problema cardíaco, e o risco fica maior quando o relógio já avisou que algo não está bem.
+
+| Critério da carta | Como foi atendido |
 |---|---|
-| Desenho | Completo: problema e regras neste README, modelo e contrato em `docs/` |
-| Estrutura | As 3 entidades têm migration, entidade, Repository, DTOs, Mapper, Service e Controller |
-| API e regras | Idosos com as 3 rotas da API simples; registro de medições com R1, R2 e R3; alertas listados, buscados e encerrados com R4. As 4 regras estão implementadas |
+| Consome uma API externa real com `RestClient` | `OpenMeteoClient` (pacote `client`) chama `GET https://api.open-meteo.com/v1/forecast` com `current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code`. O endereço fica em `clima.url` no `application.properties` |
+| Falha do serviço externo não derruba a aplicação | Timeouts de 2 s para conectar e 3 s para responder (`spring.http.client.*`). Qualquer falha vira `ClimaIndisponivelException`; o `ClimaService` captura, registra um log `WARN` e responde `200` sem o clima, com o campo `aviso` explicando e o risco calculado só com os alertas (fallback) |
+| Junta o dado externo com dados do sistema | A resposta `ClimaIdosoDTO` traz o idoso, a última medição e os alertas abertos (nosso banco) junto do clima (Open-Meteo), e o risco só existe com os dois |
 
-**Ainda não funciona:** `GET /medicoes` e `GET /medicoes/{id}`.
+**Como ver o fallback.** Suba a API apontando o clima para um endereço que não responde:
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.arguments=--clima.url=http://10.255.255.1
+```
+
+`GET /idosos/1/clima` responde `200` em uns 2 segundos, com `"clima": null` e:
+
+```json
+"aviso": "Não foi possível consultar o clima agora (sem resposta de http://10.255.255.1 (HttpConnectTimeoutException)). O risco foi calculado só com os alertas do idoso."
+```
 
 ## Documentação
 
@@ -206,4 +287,4 @@ Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para apagar o banc
 |---|---|
 | [Modelo de domínio](docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas, migrations |
 | [Contrato da API](docs/contrato-da-api.md) | Todas as rotas, os DTOs, exemplos de JSON e erros |
-| [Autoavaliação](docs/autoavaliacao.md) | Os critérios da revisão do código, marcados pelo grupo |
+| [Autoavaliação](docs/autoavaliacao.md) | Os critérios da revisão do código da Etapa 1, marcados pelo grupo |
