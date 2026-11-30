@@ -1,8 +1,8 @@
 # Vital Watch
 
-O Vital Watch é uma API que recebe os batimentos enviados pelo relógio de idosos com problemas cardíacos que moram sozinhos e registra um alerta para a família quando uma medição sai do normal. No Projeto Final, ela passou a consultar o clima de onde o idoso está (Open-Meteo) para avisar a família quando calor ou frio forte aumentam o risco.
+O Vital Watch é uma API que recebe os batimentos enviados pelo relógio de idosos com problemas cardíacos que moram sozinhos e registra um alerta para a família quando uma medição sai do normal. No Projeto Final, ela passou a consultar o clima de onde o idoso está (Open-Meteo) para avisar a família quando calor ou frio forte aumentam o risco, e a montar o aviso de cada alerta em segundo plano, por uma fila do RabbitMQ.
 
-Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **N3: continuação da Etapa 1 com a carta-desafio C1 (Elo Externo).**
+Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **N3: continuação da Etapa 1 com a carta-desafio C1 (Elo Externo) e a carta bônus C★ (Mensageiro Interestelar).**
 
 ## Índice
 
@@ -16,6 +16,7 @@ Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **N3: con
 - [Erros](#erros)
 - [Como executar](#como-executar)
 - [Carta-desafio: C1 Elo Externo](#carta-desafio-c1-elo-externo)
+- [Carta bônus: C★ Mensageiro Interestelar](#carta-bônus-c-mensageiro-interestelar)
 - [Documentação](#documentação)
 
 ## Integrantes
@@ -67,11 +68,13 @@ Os valores são de referência, e o projeto usa dados fictícios. Fontes: [Medli
 | Documentação da API | springdoc-openapi (Swagger UI) |
 | Cliente HTTP (carta C1) | `RestClient` do Spring, que já vem no `spring-boot-starter-web` |
 | API externa (carta C1) | [Open-Meteo](https://open-meteo.com/): gratuita, sem cadastro e sem chave |
+| Mensageria (carta bônus) | RabbitMQ 3.13, em Docker (`docker-compose.yml`), com `spring-boot-starter-amqp` |
 
 ## Limitações
 
 - O relógio é simulado: as medições são enviadas pelo Swagger ou pelo Postman.
-- A família consulta os alertas e o risco na API; não há envio de SMS nem notificação no celular.
+- A família consulta os alertas e o risco na API; não há envio de SMS nem notificação no celular. O aviso montado pela fila fica gravado no alerta (`avisoFamilia`).
+- Se o RabbitMQ estiver fora do ar no momento em que o alerta nasce, o aviso daquele alerta não é montado. O alerta fica gravado normalmente e aparece em `GET /alertas`.
 - O lugar do idoso para o clima vem por latitude e longitude na URL (padrão: Criciúma). O cadastro do idoso não guarda endereço.
 - O risco da R5 é uma orientação para a família, não um diagnóstico médico.
 - Não há login (não faz parte da carta sorteada).
@@ -97,6 +100,8 @@ ClimaController ──> ClimaService ──> OpenMeteoClient ──HTTP──> a
 | Clima (carta C1, sem tabela) | Nenhuma | Nenhum | Nenhum: usa o `OpenMeteoClient` | `ClimaDTO`, `ClimaIdosoDTO` | `ClimaMapper` | `ClimaService` (R5) | `ClimaController` |
 
 Também fazem parte do projeto: `ApiExceptionHandler`, `ErroDTO`, `CampoErroDTO`, `RecursoNaoEncontradoException`, `RegraDeNegocioException`, `OpenApiConfig` e uma exceção de "não encontrado" por entidade (`IdosoNaoEncontradoException`, `MedicaoNaoEncontradaException` e `AlertaNaoEncontradoException`).
+
+Na carta bônus entra o pacote `messaging`: o `AlertaEventoPublisher` (producer) e o `AlertaEventoListener` (consumer), com a fila declarada no `RabbitConfig`.
 
 Quem cria os alertas é o `MedicaoService`, chamando `AlertaService.criar` no momento em que a medição chega: o cliente nunca cria um alerta direto. Por isso não existe `POST /alertas`, e o `AlertaRequestDTO` serve para encerrar, trazendo só o que a família fez.
 
@@ -231,7 +236,7 @@ Pré-requisitos: JDK 25, Docker Desktop aberto e Git. O endereço e a senha do b
 git clone https://github.com/GabrieleSmoraes/vital-watch.git
 cd vital-watch
 
-docker compose up -d          # sobe o PostgreSQL na porta 5437
+docker compose up -d          # sobe o PostgreSQL (porta 5437) e o RabbitMQ (porta 5673)
 ./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
 ```
 
@@ -241,6 +246,7 @@ Com a API no ar:
 |---|---|
 | <http://localhost:8080/swagger-ui.html> | Swagger UI: as rotas, com **Try it out** para enviar requisições |
 | <http://localhost:8080/v3/api-docs> | O contrato OpenAPI em JSON |
+| <http://localhost:15673> | Painel do RabbitMQ (usuário e senha: `vitalwatch`): a fila `vitalwatch.avisos-familia` |
 
 No Postman, importe todas as rotas de uma vez: **Import** → **Link** → `http://localhost:8080/v3/api-docs`.
 
@@ -280,6 +286,40 @@ Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para apagar o banc
 ```json
 "aviso": "Não foi possível consultar o clima agora (sem resposta de http://10.255.255.1 (HttpConnectTimeoutException)). O risco foi calculado só com os alertas do idoso."
 ```
+
+## Carta bônus: C★ Mensageiro Interestelar
+
+**Broker:** RabbitMQ 3.13, serviço `rabbitmq` do `docker-compose.yml`.
+
+**Evento publicado:** `alerta.gerado`. Toda vez que uma medição sai dos limites e vira alerta (R1 e R2), o `AlertaService.criar` grava o alerta e o `AlertaEventoPublisher` publica a mensagem na exchange `vitalwatch.eventos`, que entrega na fila `vitalwatch.avisos-familia`. A mensagem (`AlertaEventoDTO`, em JSON) leva o id do alerta, o idoso, o tipo, os batimentos, o limite e a hora da medição. A publicação acontece depois do commit, para o consumer nunca procurar um alerta que ainda não está no banco.
+
+**O que o consumer faz:** o `AlertaEventoListener` lê a fila numa thread do RabbitMQ, separada da requisição, e chama o `AvisoFamiliaService`. Ele calcula o risco de agora (R5, que consulta o Open-Meteo da carta C1), monta o texto do aviso para a família e grava no alerta os campos `avisoFamilia` e `familiaAvisadaEm`. Por isso a consulta ao clima, que é lenta e depende de outro sistema, sai do caminho do `POST /medicoes`: o relógio recebe a resposta na hora.
+
+| Critério da carta | Como foi atendido |
+|---|---|
+| Producer publicando num broker real, rodando via Docker | `AlertaEventoPublisher` com `RabbitTemplate`; RabbitMQ no `docker-compose.yml`. A exchange, a fila e a ligação são criadas pela própria API (`RabbitConfig`) |
+| Consumer separado, processando de forma assíncrona | `AlertaEventoListener` com `@RabbitListener`, que roda em outra thread e chama o `AvisoFamiliaService` |
+| Broker lento ou fora do ar não trava a rota | A publicação tem `try/catch`: com o RabbitMQ parado, o `POST /medicoes` responde `201` (medimos 0,06 s) e fica um log `WARN`. Com o RabbitMQ travado (`docker pause`), também respondeu `201` na hora, e a mensagem foi processada quando ele voltou. `spring.rabbitmq.connection-timeout=2s` limita a espera, e a API sobe mesmo sem o RabbitMQ e se reconecta sozinha quando ele volta |
+
+**Como ver funcionando:**
+
+1. Com tudo no ar, mande uma medição que gera alerta (`POST /medicoes` com 130 batimentos em repouso). A resposta chega na hora com `gerouAlerta: true`.
+2. No mesmo instante, `GET /alertas/1` pode vir com `avisoFamilia` vazio: o consumer ainda não processou.
+3. Um segundo depois, `GET /alertas/1` traz o aviso:
+
+```json
+"avisoFamilia": "Vital Watch: Maria Silva teve 130 batimentos em 30/11 às 07:10, acima do limite de 100. Risco agora: MEDIO. Há 1 alerta(s) em aberto: entrar em contato com o idoso.",
+"familiaAvisadaEm": "2026-11-30T14:35:32"
+```
+
+No console aparecem as duas pontas, cada uma na sua thread:
+
+```
+[nio-8080-exec-1] api.messaging.AlertaEventoPublisher : Evento publicado: alerta.gerado (alerta 1)
+[ntContainer#0-1] api.service.AvisoFamiliaService     : [AVISO À FAMÍLIA] alerta 1: Vital Watch: Maria Silva teve 130 batimentos ...
+```
+
+4. Para ver o broker caindo: `docker compose stop rabbitmq` e mande outra medição fora do limite. Volta `201` do mesmo jeito, e o console mostra `WARN ... Não foi possível publicar alerta.gerado (alerta 2): RabbitMQ indisponível (AmqpConnectException)`. Depois, `docker compose start rabbitmq`: a API se reconecta sozinha.
 
 ## Documentação
 

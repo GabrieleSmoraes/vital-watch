@@ -38,6 +38,8 @@ O aviso de que uma medição saiu dos limites do idoso. Quem cria é a API, nunc
 | `limite` | `Integer` | `limite` | sim | O limite que a medição ultrapassou. Em exercício, o alto é 220 menos a idade (R2) |
 | `providencia` | `String` | `providencia` | não | O que a família fez. Vazio enquanto o alerta está aberto; obrigatório para encerrar (R4) |
 | `dataHoraEncerramento` | `LocalDateTime` | `data_hora_encerramento` | não | Vazio enquanto o alerta está aberto. A API preenche ao encerrar; preenchido, o alerta não encerra de novo (R4) |
+| `avisoFamilia` | `String` | `aviso_familia` | não | Texto do aviso para a família, até 1000 caracteres. Preenchido pelo consumer da fila (carta bônus) |
+| `familiaAvisadaEm` | `LocalDateTime` | `familia_avisada_em` | não | Quando o consumer da fila montou o aviso |
 
 ## Relacionamentos
 
@@ -74,6 +76,8 @@ erDiagram
         integer limite
         varchar providencia
         timestamp data_hora_encerramento
+        varchar aviso_familia
+        timestamp familia_avisada_em
     }
 ```
 
@@ -85,10 +89,11 @@ O clima não é entidade e não tem tabela: vem do Open-Meteo a cada consulta e 
 
 ## Migrations
 
-Todas existem em `src/main/resources/db/migration`, uma tabela por arquivo. A ordem importa: a tabela referenciada nasce antes da que referencia.
+Todas existem em `src/main/resources/db/migration`. A ordem importa: a tabela referenciada nasce antes da que referencia.
 
 | Versão | Arquivo | O que cria |
 |---|---|---|
 | V1 | `V1__criar_idosos.sql` | Tabela `idosos` |
 | V2 | `V2__criar_medicoes.sql` | Tabela `medicoes`, com a chave estrangeira para `idosos` |
 | V3 | `V3__criar_alertas.sql` | Tabela `alertas`, com a chave estrangeira única para `medicoes` |
+| V4 | `V4__aviso_familia_nos_alertas.sql` | Colunas `aviso_familia` e `familia_avisada_em` em `alertas` (carta bônus) |

@@ -62,7 +62,7 @@ O que entra não é igual ao que sai: o cliente não envia `id` nem campos que a
 | `MedicaoRequestDTO` | entrada | `idosoId`, `batimentos`, `dataHoraMedicao`, `emExercicio` | todos obrigatórios; `batimentos` maior que zero; `dataHoraMedicao` não pode estar no futuro |
 | `MedicaoResponseDTO` | saída | `id`, `idoso`, `batimentos`, `dataHoraMedicao`, `emExercicio`, `gerouAlerta` | Nenhuma. `gerouAlerta` é decidido pelas regras R1 e R2 |
 | `AlertaRequestDTO` | entrada | `providencia` | obrigatória, até 255 caracteres (R4) |
-| `AlertaResponseDTO` | saída | `id`, `medicao`, `tipo`, `limite`, `encerrado`, `providencia`, `dataHoraEncerramento` | Nenhuma. `tipo` e `limite` são decididos pelas regras R1 e R2 |
+| `AlertaResponseDTO` | saída | `id`, `medicao`, `tipo`, `limite`, `encerrado`, `providencia`, `dataHoraEncerramento`, `avisoFamilia`, `familiaAvisadaEm` | Nenhuma. `tipo` e `limite` são decididos pelas regras R1 e R2; `avisoFamilia` e `familiaAvisadaEm` são preenchidos pelo consumer da fila (carta bônus), um instante depois do alerta nascer |
 | `ClimaDTO` | saída | `temperatura`, `sensacaoTermica`, `umidade`, `descricao`, `dataHora` | Nenhuma. Vem do Open-Meteo, traduzido pelo `ClimaMapper` |
 | `ClimaIdosoDTO` | saída | `idoso`, `ultimaMedicao`, `alertasAbertos`, `clima`, `risco`, `recomendacoes`, `aviso` | Nenhuma. `risco` (`BAIXO`, `MEDIO`, `ALTO`) e `recomendacoes` vêm da R5; `clima` e `aviso` dependem de o Open-Meteo responder |
 
@@ -148,7 +148,9 @@ Resposta, `200 OK`:
   "limite": 100,
   "encerrado": true,
   "providencia": "Liguei para ela, estava bem e tinha subido a escada",
-  "dataHoraEncerramento": "2026-11-09T09:16:14"
+  "dataHoraEncerramento": "2026-11-09T09:16:14",
+  "avisoFamilia": "Vital Watch: Maria Silva teve 130 batimentos em 09/11 às 07:10, acima do limite de 100. Risco agora: MEDIO. Há 1 alerta(s) em aberto: entrar em contato com o idoso.",
+  "familiaAvisadaEm": "2026-11-09T07:10:01"
 }
 ```
 
