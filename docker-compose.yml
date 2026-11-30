@@ -37,7 +37,29 @@ services:
       # Tenta cinco vezes antes de marcar o serviço como unhealthy.
       retries: 5
 
+  # Carta bônus: o broker de mensagens. A API publica "alerta gerado" e o consumer lê daqui.
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: vital-watch-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: vitalwatch
+      RABBITMQ_DEFAULT_PASS: vitalwatch
+    ports:
+      # 5673 = AMQP (a API). 15673 = painel web, http://localhost:15673 (vitalwatch/vitalwatch).
+      # Fora das portas padrão para não conflitar com o RabbitMQ da Aula 12.
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 # Declara os volumes nomeados usados pelos serviços.
 volumes:
   # Mantém os dados do PostgreSQL entre reinicializações.
   postgres_data:
+  # Mantém as filas e mensagens do RabbitMQ entre reinicializações.
+  rabbitmq_data:

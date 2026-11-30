@@ -28,7 +28,7 @@ public class OpenApiConfig {
                         // Nome da API, em destaque no Swagger UI.
                         .title("Projeto Final - Vital Watch")
                         // Versão do contrato -- aqui, a etapa em que ele foi publicado.
-                        .version("Projeto Final (N3) - carta C1")
+                        .version("Projeto Final (N3) - carta C1 + bônus C★")
                         // Tema, integrantes e o que a API faz (aceita Markdown).
                         .description("API REST do Projeto Final da disciplina de Backend (SATC), "
                                 + "tema **Saúde e Bem-Estar**. Recebe os batimentos enviados pelo relógio "

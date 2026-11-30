@@ -32,6 +32,14 @@ public record AlertaResponseDTO(
 
         @Schema(description = "Quando o alerta foi encerrado. Vazio enquanto está aberto",
                 example = "2026-11-09T09:00:00")
-        LocalDateTime dataHoraEncerramento
+        LocalDateTime dataHoraEncerramento,
+
+        @Schema(description = "O aviso que o consumer da fila montou para a família. Vazio até ele processar",
+                example = "Vital Watch: Maria Silva teve 130 batimentos em 30/11 às 07:10, acima do limite de 100. Risco agora: MEDIO.")
+        String avisoFamilia,
+
+        @Schema(description = "Quando o consumer da fila avisou a família. Vazio até ele processar",
+                example = "2026-11-30T07:10:01")
+        LocalDateTime familiaAvisadaEm
 ) {
 }

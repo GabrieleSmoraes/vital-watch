@@ -46,6 +46,13 @@ public class Alerta {
     @Column(name = "data_hora_encerramento")
     private LocalDateTime dataHoraEncerramento;
 
+    // Preenchidos pelo consumer da fila (carta bônus), alguns instantes depois do alerta nascer.
+    @Column(name = "aviso_familia", length = 1000)
+    private String avisoFamilia;
+
+    @Column(name = "familia_avisada_em")
+    private LocalDateTime familiaAvisadaEm;
+
     // O Hibernate precisa deste construtor vazio para montar o objeto a partir do banco.
     protected Alerta() {
     }
@@ -65,6 +72,11 @@ public class Alerta {
     public void encerrar(String providencia, LocalDateTime dataHoraEncerramento) {
         this.providencia = providencia;
         this.dataHoraEncerramento = dataHoraEncerramento;
+    }
+
+    public void registrarAviso(String avisoFamilia, LocalDateTime familiaAvisadaEm) {
+        this.avisoFamilia = avisoFamilia;
+        this.familiaAvisadaEm = familiaAvisadaEm;
     }
 
     public Long getId() {
@@ -89,5 +101,13 @@ public class Alerta {
 
     public LocalDateTime getDataHoraEncerramento() {
         return dataHoraEncerramento;
+    }
+
+    public String getAvisoFamilia() {
+        return avisoFamilia;
+    }
+
+    public LocalDateTime getFamiliaAvisadaEm() {
+        return familiaAvisadaEm;
     }
 }

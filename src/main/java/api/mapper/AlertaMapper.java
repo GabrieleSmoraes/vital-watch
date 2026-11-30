@@ -29,7 +29,9 @@ public class AlertaMapper {
                 alerta.getLimite(),
                 alerta.estaEncerrado(),
                 alerta.getProvidencia(),
-                alerta.getDataHoraEncerramento());
+                alerta.getDataHoraEncerramento(),
+                alerta.getAvisoFamilia(),
+                alerta.getFamiliaAvisadaEm());
     }
 
     public List<AlertaResponseDTO> toResponseList(List<Alerta> alertas) {

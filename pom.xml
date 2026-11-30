@@ -96,6 +96,12 @@
             <!-- A mesma versão do exemplo da Aula 09. -->
             <version>2.9.1</version>
         </dependency>
+
+        <!-- Carta bônus: cliente do RabbitMQ (RabbitTemplate para publicar, @RabbitListener para consumir). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

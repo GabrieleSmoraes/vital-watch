@@ -33,6 +33,10 @@ public class ClimaService {
     private static final double CALOR = 32.0;
     private static final double FRIO = 12.0;
 
+    // Criciúma: usado quando o lugar do idoso não é informado.
+    public static final double LATITUDE_PADRAO = -28.6775;
+    public static final double LONGITUDE_PADRAO = -49.3697;
+
     private final OpenMeteoClient client;
     private final IdosoRepository idosoRepository;
     private final MedicaoRepository medicaoRepository;

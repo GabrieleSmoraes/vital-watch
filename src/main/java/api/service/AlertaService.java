@@ -11,13 +11,15 @@ import org.springframework.transaction.annotation.Transactional;
 import api.dto.AlertaRequestDTO;
 import api.dto.AlertaResponseDTO;
 import api.mapper.AlertaMapper;
+import api.messaging.AlertaEventoPublisher;
 import api.model.Alerta;
 import api.model.Medicao;
 import api.repository.AlertaRepository;
 
 // CAMADA: Service
-// RESPONSABILIDADE: criar os alertas (chamado pelo MedicaoService, R1 e R2),
-//                   listar, buscar, encerrar com o que foi feito e excluir.
+// RESPONSABILIDADE: criar os alertas (chamado pelo MedicaoService, R1 e R2) e
+//                   publicar "alerta gerado" na fila, listar, buscar, encerrar
+//                   com o que foi feito e excluir.
 // REGRAS: R4 (alerta encerrado não pode ser encerrado de novo) e
 //         R6 (alerta aberto não pode ser excluído).
 // ROTAS ATENDIDAS: GET /alertas, GET /alertas/{id}, PUT /alertas/{id}/encerrar
@@ -28,15 +30,20 @@ public class AlertaService {
 
     private final AlertaRepository repository;
     private final AlertaMapper mapper;
+    private final AlertaEventoPublisher publisher;
 
-    public AlertaService(AlertaRepository repository, AlertaMapper mapper) {
+    public AlertaService(AlertaRepository repository, AlertaMapper mapper, AlertaEventoPublisher publisher) {
         this.repository = repository;
         this.mapper = mapper;
+        this.publisher = publisher;
     }
 
-    // Não tem rota: o alerta nasce da medição.
+    // Não tem rota: o alerta nasce da medição. Depois de gravar, avisa a fila
+    // (carta bônus) e não espera o aviso à família ficar pronto.
     public Alerta criar(Medicao medicao, String tipo, Integer limite) {
-        return repository.save(new Alerta(medicao, tipo, limite));
+        Alerta alerta = repository.save(new Alerta(medicao, tipo, limite));
+        publisher.publicarAlertaGerado(alerta);
+        return alerta;
     }
 
     public boolean existeParaMedicao(Long medicaoId) {
